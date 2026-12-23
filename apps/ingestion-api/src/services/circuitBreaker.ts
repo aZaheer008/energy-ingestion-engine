@@ -3,6 +3,9 @@
  * Implements a production-grade Circuit Breaker pattern for ISO API telemetry ingestion.
  */
 
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
 export enum CircuitState {
     CLOSED = "CLOSED",
     OPEN = "OPEN",
@@ -72,7 +75,11 @@ export class CircuitBreaker {
 }
 
 // Execution test harness
-if (require.main === module) {
+const isDirectExecution =
+    process.argv[1] !== undefined &&
+    import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+
+if (isDirectExecution) {
     (async () => {
         console.log("=".repeat(70));
         console.log(" ⚡ HOUSTON TRADING INFRASTRUCTURE: CIRCUIT BREAKER DEMO");

@@ -4,6 +4,9 @@
  * and negative pricing validation for 5-minute ERCOT/PJM telemetry.
  */
 
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
 interface RTMTickPayload {
     nodeId: string;
     timestamp: string;
@@ -79,7 +82,11 @@ export class RTMPollingService {
 }
 
 // Execution test harness
-if (require.main === module) {
+const isDirectExecution =
+    process.argv[1] !== undefined &&
+    import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+
+if (isDirectExecution) {
     (async () => {
         console.log("=".repeat(70));
         console.log(" ⚡ HOUSTON TRADING INFRASTRUCTURE: RTM INGESTION DAEMON");

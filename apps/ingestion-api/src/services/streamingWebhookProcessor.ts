@@ -5,6 +5,8 @@
  */
 
 import { Readable } from "node:stream";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 export interface TelemetryTick {
     nodeId: string;
@@ -152,7 +154,11 @@ export class StreamingWebhookProcessor {
     }
 }
 
-if (require.main === module) {
+const isDirectExecution =
+    process.argv[1] !== undefined &&
+    import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+
+if (isDirectExecution) {
     (async () => {
         const lines: string[] = [];
         for (let i = 0; i < 60; i++) {
