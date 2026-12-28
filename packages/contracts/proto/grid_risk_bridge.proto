@@ -1,0 +1,83 @@
+// ============================================================================
+// Day 48: gRPC & Protobuf Contracts for Low-Latency Grid Bridges
+// Execution Order: 1 (Package/Syntax) -> 2 (Enums) -> 3 (Messages) ->
+//                  4 (Service RPCs)
+// ============================================================================
+
+// [1] Parsed first by `protoc` / `buf` during codegen (CI & build step).
+// Why: Establishes proto3 wire framing and namespaces TS, Python, and Rust stubs.
+syntax = "proto3";
+
+package grid.risk.v1;
+
+option go_package = "grid/risk/v1;riskv1";
+
+// [2] Used across request/response payloads to normalize ISO & market dialects.
+// Why: Avoids stringly-typed mismatches between ingestion, storage, and risk workers.
+enum IsoMarket {
+  ISO_MARKET_UNSPECIFIED = 0;
+  ISO_MARKET_ERCOT = 1;
+  ISO_MARKET_PJM = 2;
+  ISO_MARKET_MISO = 3;
+}
+
+enum MarketType {
+  MARKET_TYPE_UNSPECIFIED = 0;
+  MARKET_TYPE_RTM = 1;
+  MARKET_TYPE_DAM = 2;
+}
+
+// [3a] Sent on every batch/stream push from `apps/ingestion-api` to `packages/compute-grid`.
+// Why: Carries canonical UTC epoch timing, revision identity, and signed LMPs
+//      (including negative prices during renewable over-generation).
+message NodalLmpTick {
+  string tick_key = 1;
+  IsoMarket iso = 2;
+  MarketType market_type = 3;
+  string node_id = 4;
+  string zone = 5;
+  int64 timestamp_epoch_ms = 6;
+  int32 revision = 7;
+  double lmp_usd_mwh = 8;
+}
+
+// [3b] Wraps a flush batch from `NodalLmpStorageSubsystem` / `GridFeedGateway`.
+// Why: Amortizes HTTP/2 frame overhead across hundreds/thousands of ticks per RPC.
+message TickBatchRequest {
+  string batch_id = 1;
+  string source_replica_id = 2;
+  repeated NodalLmpTick ticks = 3;
+}
+
+// [3c] Returned synchronously (or per stream chunk) by the compute worker.
+// Why: Gives the caller idempotent ACK counts and quarantine feedback for DLQ routing.
+message TickBatchAck {
+  string batch_id = 1;
+  uint32 accepted_count = 2;
+  uint32 rejected_count = 3;
+  double worker_compute_ms = 4;
+}
+
+message NodalRiskMetric {
+  IsoMarket iso = 1;
+  string zone = 2;
+  string node_id = 3;
+  double latest_lmp = 4;
+  double rolling_volatility = 5;
+  double var_95_usd_mwh = 6;
+}
+
+message RiskSnapshotResponse {
+  int64 as_of_epoch_ms = 1;
+  repeated NodalRiskMetric metrics = 2;
+}
+
+// [4] Generated into client/server stubs for TS (ingestion-api) and Python/Rust (compute-grid).
+// Why: Supports both high-throughput streaming tick ingestion and low-latency risk reads.
+service GridRiskBridgeService {
+  // Called on each drained flush batch when streaming ticks to the risk grid.
+  rpc StreamTickBatches(stream TickBatchRequest) returns (stream TickBatchAck);
+
+  // Called by cockpit/API gateways to pull latest computed risk metrics for a zone.
+  rpc GetZoneRiskSnapshot(TickBatchRequest) returns (RiskSnapshotResponse);
+}
