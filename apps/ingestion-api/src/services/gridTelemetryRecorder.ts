@@ -12,6 +12,9 @@
  *  5. Snapshot export (Prometheus / OpenTelemetry / log sink)
  */
 
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
 export type PipelineStage = "ingest_flush" | "timescale_upsert" | "ws_fanout" | "arrow_bridge";
 export type TelemetryOutcome = "ok" | "retry" | "quarantine" | "error";
 
@@ -171,7 +174,11 @@ export class GridTelemetryRecorder {
 
 // Called only when running this file directly as a standalone smoke test.
 // Why: Verifies trace creation, stage recording, SLO evaluation, and snapshot output.
-if (require.main === module) {
+const isDirectExecution =
+    process.argv[1] !== undefined &&
+    import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+
+if (isDirectExecution) {
     const recorder = new GridTelemetryRecorder("ingestion-api", {
         maxEventTimeLagMs: 60_000,
         maxStageP95Ms: 250,

@@ -11,6 +11,9 @@
  *  5. Final telemetry dump & process exit handoff (after hooks finish)
  */
 
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
 export interface ShutdownHook {
     readonly name: string;
     readonly phase: "stop_ingress" | "flush_storage" | "drain_bridge" | "close_resources";
@@ -114,7 +117,11 @@ export class GracefulShutdownCoordinator {
 
 // Called only when running this file directly as a standalone smoke test.
 // Why: Verifies phased ordering, idempotent drain calls, and /readyz gating.
-if (require.main === module) {
+const isDirectExecution =
+    process.argv[1] !== undefined &&
+    import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+
+if (isDirectExecution) {
     (async () => {
         const order: string[] = [];
         const coordinator = new GracefulShutdownCoordinator(2_000);
