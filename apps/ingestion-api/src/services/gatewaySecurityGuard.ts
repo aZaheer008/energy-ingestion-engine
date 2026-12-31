@@ -11,6 +11,9 @@
  *  5. Security audit summary (ops / incident reporting)
  */
 
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
 export interface ClientAuthPrincipal {
     clientId: string;
     desk: string;
@@ -147,7 +150,11 @@ export class GatewaySecurityGuard {
 
 // Called only when running this file directly as a standalone smoke test.
 // Why: Verifies wildcard/prefix ACL checks, payload limits, and nonce replay blocks.
-if (require.main === module) {
+const isDirectExecution =
+    process.argv[1] !== undefined &&
+    import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+
+if (isDirectExecution) {
     const now = 1_767_140_000_000;
     const guard = new GatewaySecurityGuard(1024, 30_000, 100);
 
